@@ -20,7 +20,14 @@ export const Route = createFileRoute("/api/proxy")({
     handlers: {
       POST: async ({ request }) => {
         if (!accessAllowed(request)) return fail(401, "This Plasma Controller instance requires an access key.");
-        const text = await request.text();
+        let text: string;
+        try {
+          text = await request.text();
+        } catch {
+          // The browser hung up mid-request (page reload, navigation, closed tab, hot reload
+          // during development). Nobody is waiting for an answer, so don't log a 500.
+          return new Response(null, { status: 499 });
+        }
         if (text.length > 4096) return fail(413, "Request too large");
         let input: z.infer<typeof schema>;
         try {
