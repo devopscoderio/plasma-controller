@@ -8,7 +8,7 @@ A Wi-Fi-enabled, API-first LED controller for the **Pimoroni Plasma Stick 2040 W
 
 No cloud account, desktop application or additional server is required. The controller hosts its own HTTP API and runs animations independently once instructed. Use PowerShell, curl, Python, JavaScript, automation pipelines or your own application.
 
-> **Frontend:** An optional React/Vite web control panel is included in the project structure. The REST API is the primary interface and works independently of any frontend.
+> **Frontend:** An optional web control panel (TanStack Start/React, with a built-in simulator) lives in `frontend/`. The REST API is the primary interface and works independently of any frontend.
 
 ## Contents
 
@@ -385,12 +385,13 @@ Base URL: `http://<device-ip>` (port 80). All endpoints except health require be
   "manual": false,
   "pattern": true,
   "pattern_effect": "rainbow",
+  "preset": "rainbow",
   "chaos_scene": null,
   "cycle": null
 }
 ```
 
-`selected` identifies the highest-priority active event, not necessarily the effect physically displayed. `pattern_effect` describes the configured background pattern, and `cycle` is null when no playlist is running. `chaos_scene` reports the current generated scene when available. Most successful POSTs return `{"ok":true,"selected":null}` or an active state in `selected`; starting a cycle returns cycle details instead.
+`selected` identifies the highest-priority active event, not necessarily the effect physically displayed. `pattern_effect` describes the configured background pattern's effect, and `preset` names the preset that started it (for example `christmas`, whose effect is `chase`), or is null for a custom pattern or when no pattern is set. `cycle` is null when no playlist is running. `chaos_scene` reports the current generated scene when available. Most successful POSTs return `{"ok":true,"selected":null}` or an active state in `selected`; starting a cycle returns cycle details instead.
 
 ### HTTP responses and limits
 
@@ -576,19 +577,36 @@ The web UI can use the API to discover effects through `/presets`, show state vi
 
 ### Running the optional frontend
 
-The repository includes a `frontend/` directory with a React/Vite application. From the repository root, install dependencies and start the development server:
+The `frontend/` directory holds a TanStack Start (React) application: a dashboard, an effects library with animated previews of every preset, custom patterns, playlists (on-board `/cycle`), events and temperature. It needs Node.js 20 or newer. The browser only talks to the app's same-origin `/api/proxy`, which forwards documented API paths to your controller and keeps the token server-side.
 
-```bash
-cd frontend
-npm ci
-npm run dev
-```
+1. Describe your controller in `frontend/.env` (Git ignores this file):
 
-Consult `frontend/.env.example` and `frontend/vite.config.js` for the device connection settings. Keep real secrets out of Git and browser bundles. The frontend source and its configuration were not reviewed for this README; the API works without it.
+   ```bash
+   cd frontend
+   cp .env.example .env
+   ```
+
+   ```dotenv
+   PLASMA_DEVICES='[{"id":"desk","name":"Desk strip","host":"192.168.1.152","token":"YOUR_API_TOKEN","leds":50}]'
+   ```
+
+   `PLASMA_ALLOWED_HOSTS` (optional) lists extra hosts that profiles saved in the browser may reach. `PLASMA_ACCESS_KEY` (optional) makes the proxy require a key that you enter on the Devices page.
+
+2. Install and run:
+
+   ```bash
+   npm install
+   npm run dev      # development server; the URL is printed on start
+   ```
+
+   `npm install` relies on `frontend/.npmrc` (`legacy-peer-deps=true`); without it npm 10 fails with `Cannot read properties of null (reading 'edgesOut')`.
+
+3. Or self-host it with Docker: `docker compose up -d --build`, then open <http://localhost:3000>. Compose reads the same `.env`.
+
+With no controller configured, choose **Demo controller**: an in-browser simulator that follows this API's validation and responses. `npm test` in `frontend/` checks the presets, palettes, speeds, effects, endpoints and events against `main.py` and `effects.py`, so the two stay in step. Never expose the controller or the frontend to the public internet.
 
 ### Roadmap
 
-- Further frontend improvements and live animation previews.
 - Secure application OTA updates with version checking and rollback.
 - More animation presets and layered effects.
 - Persistent settings, saved playlists and schedules.

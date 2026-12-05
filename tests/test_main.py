@@ -469,6 +469,17 @@ class ApiTests(Base):
         self.assertIsNone(self.m.cycle)
         self.assertIsNotNone(self.m.retiring)       # the lightsaber retracts first
 
+    def test_status_names_the_preset(self):
+        self.call('POST', '/preset', {'name': 'christmas'})
+        body = self.call('GET', '/status')[1]
+        self.assertEqual((body['preset'], body['pattern_effect']), ('christmas', 'chase'))
+        self.call('POST', '/pattern', {'colours': ['#FF0000'], 'effect': 'wave'})
+        self.assertIsNone(self.call('GET', '/status')[1]['preset'])
+        self.call('POST', '/cycle/custom', {'presets': ['halloween', {'colours': ['#00FF00'], 'effect': 'fire'}], 'seconds': 1})
+        self.assertEqual(self.call('GET', '/status')[1]['preset'], 'halloween')
+        self.run_seconds(1)
+        self.assertIsNone(self.call('GET', '/status')[1]['preset'])
+
     def test_brightness_capped_by_config(self):
         self.assertEqual(self.call('POST', '/brightness', {'value': 0.8})[0], 200)
         self.assertEqual(self.call('POST', '/brightness', {'value': 0.9})[0], 400)

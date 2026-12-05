@@ -1,0 +1,31 @@
+apiVersion: v1
+kind: Secret
+metadata: { name: plasma-controller }
+type: Opaque
+stringData:
+  PLASMA_DEVICES: '[{"id":"desk","name":"Desk strip","host":"192.168.1.50","token":"replace-me","leds":50}]'
+  PLASMA_ACCESS_KEY: ""
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: plasma-controller }
+spec:
+  replicas: 1
+  selector: { matchLabels: { app: plasma-controller } }
+  template:
+    metadata: { labels: { app: plasma-controller } }
+    spec:
+      containers:
+        - name: web
+          image: ghcr.io/your-org/plasma-controller:latest
+          ports: [{ containerPort: 3000 }]
+          envFrom: [{ secretRef: { name: plasma-controller } }]
+          readinessProbe: { httpGet: { path: /, port: 3000 } }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: plasma-controller }
+spec:
+  type: ClusterIP   # expose only inside your network
+  selector: { app: plasma-controller }
+  ports: [{ port: 80, targetPort: 3000 }]

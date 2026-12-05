@@ -257,6 +257,7 @@ def get_status(body):
     return 200, {'powered': powered, 'selected': selected(), 'active': list(active),
                  'brightness': brightness, 'manual': manual is not None,
                  'pattern': p is not None, 'pattern_effect': p['effect'] if p else None,
+                 'preset': p.get('preset') if p else None,
                  'chaos_scene': p['scene']['mode'] if p and 'scene' in p else None,
                  'cycle': cycle_status()}
 
@@ -285,13 +286,13 @@ def preset_settings(body):
 # effect, or /clear, stops it. Alerts and /off hide it, but it keeps time.
 
 def cycle_item(item):
-    # Returns (label, pattern settings) for one entry of a cycle list.
+    # Returns (label, pattern settings, preset name or None) for one cycle entry.
     if isinstance(item, str):
-        return item, preset_settings({'name': item})
+        return item, preset_settings({'name': item}), item
     if isinstance(item, dict):
         if 'name' in item:
-            return item['name'], preset_settings(item)
-        return item.get('effect', 'solid'), dict(item)   # a custom pattern, as for /pattern
+            return item['name'], preset_settings(item), item['name']
+        return item.get('effect', 'solid'), dict(item), None   # a custom pattern, as for /pattern
     raise ValueError('must be a preset name or an object')
 
 def start_cycle(items, seconds, loop):
@@ -302,11 +303,11 @@ def start_cycle(items, seconds, loop):
         raise ValueError('loop must be true or false')
     if not isinstance(items, list) or not 1 <= len(items) <= MAX_CYCLE_ITEMS:
         raise ValueError('presets must be a list of 1-%d items' % MAX_CYCLE_ITEMS)
-    labels, settings = [], []
+    labels, settings, presets = [], [], []
     for n, item in enumerate(items, 1):
         # Check every item now, rather than failing halfway through the cycle.
         try:
-            label, s = cycle_item(item)
+            label, s, preset = cycle_item(item)
             s['ttl'] = 0                  # the cycle decides when each item ends
             make_pattern(s)
         except KeyError as e:
@@ -315,7 +316,8 @@ def start_cycle(items, seconds, loop):
             raise ValueError('Item %d: %s' % (n, e.args[0] if e.args else 'invalid'))
         labels.append(label)
         settings.append(s)
-    cycle = {'labels': labels, 'items': settings, 'seconds': seconds, 'loop': loop,
+        presets.append(preset)
+    cycle = {'labels': labels, 'items': settings, 'presets': presets, 'seconds': seconds, 'loop': loop,
              'index': -1, 'next': time.ticks_ms()}
     step_cycle()
 
@@ -334,7 +336,7 @@ def step_cycle():
         i = 0
     c['index'] = i
     c['next'] = time.ticks_add(time.ticks_ms(), c['seconds'] * 1000)
-    set_pattern(c['items'][i])
+    set_pattern(c['items'][i], c['presets'][i])
 
 def cycle_status():
     c = cycle
@@ -383,9 +385,11 @@ def post_temperature_config(body):
         raise ValueError('Temperature range must satisfy -40 <= min < max <= 100')
     temperature_min, temperature_max = low, high
 
-def set_pattern(settings):
+def set_pattern(settings, preset=None):
+    # preset: name of the preset this came from, reported in /status.
     global pattern, manual, retiring
     pattern = make_pattern(settings)
+    pattern['preset'] = preset
     manual = retiring = None
 
 def post_temperature_on(body):
@@ -397,7 +401,7 @@ def post_temperature_off(body):
         pattern = None
 
 def post_preset(body):
-    set_pattern(preset_settings(body))
+    set_pattern(preset_settings(body), body['name'])
 
 def post_pattern(body):
     set_pattern(body)

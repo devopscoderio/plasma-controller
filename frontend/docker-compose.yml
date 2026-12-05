@@ -1,0 +1,7 @@
+services:
+  plasma-controller:
+    build: .
+    ports:
+      - "127.0.0.1:3000:3000"   # LAN-only; do not publish to the internet
+    env_file: .env
+    restart: unless-stopped
